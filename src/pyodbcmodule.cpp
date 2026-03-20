@@ -655,8 +655,17 @@ static PyObject* mod_timefromticks(PyObject* self, PyObject* args)
     if (!l)
         return 0;
 
-    time_t t = PyLong_AsLong(num);
+    // Use the converted int (l), not the original argument: TimeFromTicks often receives
+    // float from time.mktime(); PyLong_AsLong(float) sets an exception and returns -1,
+    // which previously led to SystemError if we still returned PyTime_FromTime(...).
+    long long tll = PyLong_AsLongLong(l);
+    if (tll == -1 && PyErr_Occurred())
+        return 0;
+
+    time_t t = (time_t)tll;
     struct tm* fields = localtime(&t);
+    if (!fields)
+        return PyErr_Format(PyExc_OSError, "localtime failed for TimeFromTicks");
 
     return PyTime_FromTime(fields->tm_hour, fields->tm_min, fields->tm_sec, 0);
 }
